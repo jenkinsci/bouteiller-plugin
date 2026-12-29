@@ -12,7 +12,7 @@
         </f:entry>
         <f:advanced>
             <f:entry title="${%Relay URL}" field="relayUrl">
-                <f:textbox/>
+                <f:textbox default="${descriptor.defaultRelayUrl}"/>
             </f:entry>
             <f:entry field="useProxy">
                 <f:checkbox title="${%Reach the relay through the HTTP proxy of Jenkins}" default="true"/>

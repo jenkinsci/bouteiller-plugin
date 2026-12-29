@@ -1,6 +1,7 @@
 package io.jenkins.plugins.bouteiller.api;
 
 import hudson.Extension;
+import hudson.model.InvisibleAction;
 import hudson.model.RootAction;
 import jenkins.security.stapler.StaplerAccessibleType;
 
@@ -9,20 +10,10 @@ import jenkins.security.stapler.StaplerAccessibleType;
  * authentication (the app sends a user name and an API token) and Overall/Read.
  */
 @Extension
-public final class BouteillerRootAction implements RootAction {
+public final class BouteillerRootAction extends InvisibleAction implements RootAction {
     public static final String URL_NAME = "bouteiller";
 
     private final ApiVersions api = new ApiVersions();
-
-    @Override
-    public String getIconFileName() {
-        return null;
-    }
-
-    @Override
-    public String getDisplayName() {
-        return null;
-    }
 
     @Override
     public String getUrlName() {

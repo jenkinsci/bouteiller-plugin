@@ -2,6 +2,8 @@ package io.jenkins.plugins.bouteiller.push;
 
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
+import hudson.ExtensionList;
+import hudson.init.Terminator;
 import hudson.model.Item;
 import hudson.model.User;
 import hudson.security.ACL;
@@ -17,12 +19,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import jenkins.model.Jenkins;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.springframework.security.core.Authentication;
@@ -61,13 +63,29 @@ public final class PushDispatcher {
 
     public PushDispatcher() {
         ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(
-                4, new NamingThreadFactory(new DaemonThreadFactory(), "Bouteiller push"));
+                4, new NamingThreadFactory(new DaemonThreadFactory(), "Bouteiller push"),
+                // Once stopped, the events of the builds that Jenkins interrupts are dropped silently.
+                new ThreadPoolExecutor.DiscardPolicy());
         pool.setRemoveOnCancelPolicy(true);
+        pool.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         this.executor = pool;
     }
 
     public static PushDispatcher get() {
-        return Jenkins.get().getExtensionList(PushDispatcher.class).getInstance(PushDispatcher.class);
+        return ExtensionList.lookupSingleton(PushDispatcher.class);
+    }
+
+    /** Jenkins stops: the sends in flight finish, the events and retries still queued are dropped. */
+    @Terminator
+    @Restricted(NoExternalUse.class)
+    public static void stop() {
+        PushDispatcher dispatcher = get();
+        dispatcher.executor.shutdown();
+        synchronized (dispatcher) {
+            if (dispatcher.relay != null) {
+                dispatcher.relay.shutdown();
+            }
+        }
     }
 
     @Restricted(NoExternalUse.class)

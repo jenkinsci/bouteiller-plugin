@@ -47,6 +47,11 @@ public final class BouteillerConfiguration extends GlobalConfiguration {
         return relayUrl == null || relayUrl.isBlank() ? DEFAULT_RELAY_URL : relayUrl;
     }
 
+    /** For the form: the <em>Advanced</em> section is only marked as edited when the relay URL is another one. */
+    public String getDefaultRelayUrl() {
+        return DEFAULT_RELAY_URL;
+    }
+
     @DataBoundSetter
     public void setRelayUrl(String relayUrl) {
         String trimmed = relayUrl == null ? "" : relayUrl.trim();
@@ -66,8 +71,8 @@ public final class BouteillerConfiguration extends GlobalConfiguration {
     }
 
     /**
-     * Whether the uploads of the Jenkins Dependency-Track plugin are recorded, for the app (version 1.4). Without that
-     * plugin, nothing is recorded whatever this setting.
+     * Whether the uploads of the Jenkins Dependency-Track plugin are recorded, for the app. Without that plugin,
+     * nothing is recorded whatever this setting.
      */
     public boolean isDependencyTrackEnabled() {
         return dependencyTrackEnabled;
@@ -90,9 +95,10 @@ public final class BouteillerConfiguration extends GlobalConfiguration {
         save();
     }
 
-    // Only checks the syntax of the value given: no side effect, no network access, nothing private returned.
-    @SuppressWarnings({"lgtm[jenkins/no-permission-check]", "lgtm[jenkins/csrf]"})
+    /** Checks the syntax of the relay URL, without contacting it. */
+    @POST
     public FormValidation doCheckRelayUrl(@QueryParameter String value) {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
         if (value == null || value.isBlank()) {
             return FormValidation.ok();
         }

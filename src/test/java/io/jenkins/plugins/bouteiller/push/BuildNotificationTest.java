@@ -23,6 +23,7 @@ import io.jenkins.plugins.bouteiller.util.Json;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import jenkins.model.Jenkins;
 import org.junit.jupiter.api.BeforeEach;
@@ -360,5 +361,16 @@ class BuildNotificationTest {
         assertEquals(EventType.FAILED, BuildEventListener.completionType(Result.FAILURE, null));
         assertNull(BuildEventListener.completionType(Result.NOT_BUILT, null));
         assertFalse(EventType.STARTED.isSelectedIn(List.of(EventType.SUCCEEDED)));
+    }
+
+    @Test
+    void sendsNothingMoreOnceJenkinsStops() throws Exception {
+        List<String> ran = Collections.synchronizedList(new ArrayList<>());
+        PushDispatcher.get().schedule(() -> ran.add("queued before"), 200);
+        PushDispatcher.stop();
+        // Refused without an exception: the builds that Jenkins interrupts still complete.
+        PushDispatcher.get().schedule(() -> ran.add("queued after"), 0);
+        Thread.sleep(500);
+        assertEquals(List.of(), ran);
     }
 }

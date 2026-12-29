@@ -2,6 +2,7 @@ package io.jenkins.plugins.bouteiller.sonar;
 
 import hudson.BulkChange;
 import hudson.Extension;
+import hudson.ExtensionList;
 import hudson.XmlFile;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -85,7 +86,7 @@ public final class SonarIndex implements Saveable {
     }
 
     public static SonarIndex get() {
-        return Jenkins.get().getExtensionList(SonarIndex.class).getInstance(SonarIndex.class);
+        return ExtensionList.lookupSingleton(SonarIndex.class);
     }
 
     private XmlFile file() {

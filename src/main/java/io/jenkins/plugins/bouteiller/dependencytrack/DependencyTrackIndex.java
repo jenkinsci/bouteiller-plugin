@@ -2,6 +2,7 @@ package io.jenkins.plugins.bouteiller.dependencytrack;
 
 import hudson.BulkChange;
 import hudson.Extension;
+import hudson.ExtensionList;
 import hudson.XmlFile;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -73,7 +74,7 @@ public final class DependencyTrackIndex implements Saveable {
     }
 
     public static DependencyTrackIndex get() {
-        return Jenkins.get().getExtensionList(DependencyTrackIndex.class).getInstance(DependencyTrackIndex.class);
+        return ExtensionList.lookupSingleton(DependencyTrackIndex.class);
     }
 
     private XmlFile file() {

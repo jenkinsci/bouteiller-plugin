@@ -3,6 +3,7 @@ package io.jenkins.plugins.bouteiller;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.BulkChange;
 import hudson.Extension;
+import hudson.ExtensionList;
 import hudson.XmlFile;
 import hudson.model.Saveable;
 import hudson.model.listeners.SaveableListener;
@@ -31,7 +32,7 @@ public final class RegistrationStore implements Saveable {
     private transient boolean unwritable;
 
     public static RegistrationStore get() {
-        return Jenkins.get().getExtensionList(RegistrationStore.class).getInstance(RegistrationStore.class);
+        return ExtensionList.lookupSingleton(RegistrationStore.class);
     }
 
     private XmlFile file() {

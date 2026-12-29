@@ -3,6 +3,7 @@ package io.jenkins.plugins.bouteiller.sonar;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.ExtensionList;
+import hudson.init.Terminator;
 import hudson.model.Run;
 import hudson.model.TaskListener;
 import hudson.model.listeners.RunListener;
@@ -16,11 +17,14 @@ import io.jenkins.plugins.bouteiller.pipeline.PipelineSonarLogs;
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.kohsuke.accmod.Restricted;
+import org.kohsuke.accmod.restrictions.NoExternalUse;
 
 /**
  * Finds the SonarQube analyses of a Pipeline build when it completes ({@link PipelineSonarLogs}).
@@ -34,8 +38,11 @@ import java.util.logging.Logger;
 public final class SonarRunListener extends RunListener<Run<?, ?>> {
     private static final Logger LOGGER = Logger.getLogger(SonarRunListener.class.getName());
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(
-            new NamingThreadFactory(new DaemonThreadFactory(), "Bouteiller SonarQube logs"));
+    private final ExecutorService executor = new ThreadPoolExecutor(
+            1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(),
+            new NamingThreadFactory(new DaemonThreadFactory(), "Bouteiller SonarQube logs"),
+            // Once stopped, the builds that Jenkins interrupts are not read.
+            new ThreadPoolExecutor.DiscardPolicy());
 
     @Override
     public void onCompleted(Run<?, ?> run, @NonNull TaskListener listener) {
@@ -43,6 +50,13 @@ public final class SonarRunListener extends RunListener<Run<?, ?>> {
             return;
         }
         executor.execute(() -> scan(run));
+    }
+
+    /** Jenkins stops: the builds still queued are not read. */
+    @Terminator
+    @Restricted(NoExternalUse.class)
+    public static void stop() {
+        ExtensionList.lookupSingleton(SonarRunListener.class).executor.shutdownNow();
     }
 
     private static void scan(Run<?, ?> run) {
