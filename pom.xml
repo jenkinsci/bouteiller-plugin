@@ -40,9 +40,10 @@
         <!-- Versions are computed from the Git history (JEP-229 continuous delivery): N.v<commit hash>. -->
         <changelist>999999-SNAPSHOT</changelist>
         <gitHubRepo>jenkinsci/bouteiller-plugin</gitHubRepo>
-        <!-- Baseline: 2.580.1 LTS, Java 21 (set by the parent pom). -->
+        <!-- Baseline: 2.580.3 LTS, the last one of its line (security fixes, plugins of the BOM that require it),
+             Java 21 (set by the parent pom). -->
         <jenkins.baseline>2.580</jenkins.baseline>
-        <jenkins.version>${jenkins.baseline}.1</jenkins.version>
+        <jenkins.version>${jenkins.baseline}.3</jenkins.version>
         <!-- Guards recommended by the Jenkins project for hosted plugins. -->
         <hpi.strictBundledArtifacts>true</hpi.strictBundledArtifacts>
         <banObsoleteDependencyOverrides.skip>false</banObsoleteDependencyOverrides.skip>
