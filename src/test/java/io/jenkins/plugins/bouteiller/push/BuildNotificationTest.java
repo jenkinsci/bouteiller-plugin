@@ -12,6 +12,8 @@ import hudson.model.FreeStyleProject;
 import hudson.model.Item;
 import hudson.model.Result;
 import hudson.model.User;
+import hudson.security.ACL;
+import hudson.security.AuthorizationStrategy;
 import io.jenkins.plugins.bouteiller.BouteillerConfiguration;
 import io.jenkins.plugins.bouteiller.EventType;
 import io.jenkins.plugins.bouteiller.Registration;
@@ -19,6 +21,8 @@ import io.jenkins.plugins.bouteiller.RegistrationStore;
 import io.jenkins.plugins.bouteiller.TestSupport;
 import io.jenkins.plugins.bouteiller.util.Json;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import jenkins.model.Jenkins;
 import org.junit.jupiter.api.BeforeEach;
@@ -192,6 +196,129 @@ class BuildNotificationTest {
         relay.await(5);
         Thread.sleep(300);
         assertEquals(5, relay.received().size());
+    }
+
+    @Test
+    void retriesStopWhenTheRegistrationExpiredOrNoLongerWantsTheEvent() throws Exception {
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.READ, Item.READ).everywhere().to("alice"));
+        FreeStyleProject job = j.createFreeStyleProject("job");
+
+        // Expired (the relay refused its device token) while the retry was queued.
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        relay.answer(request -> {
+            RegistrationStore.get().expire(RegistrationStore.get().find("alice", "device"));
+            return Relay.Outcome.RETRY;
+        });
+        j.buildAndAssertSuccess(job);
+        relay.await(1);
+        Thread.sleep(500);
+        assertEquals(1, relay.received().size());
+
+        // The job is no longer subscribed to.
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        relay.answer(request -> {
+            try {
+                register("alice", "ab".repeat(32), "[{\"events\":[\"failed\"]}]");
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return Relay.Outcome.RETRY;
+        });
+        j.buildAndAssertSuccess(job);
+        relay.await(2);
+        Thread.sleep(500);
+        assertEquals(2, relay.received().size());
+
+        // The user can no longer read the job.
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        relay.answer(request -> {
+            j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy().grant(Jenkins.READ).everywhere().to("alice"));
+            return Relay.Outcome.RETRY;
+        });
+        j.buildAndAssertSuccess(job);
+        relay.await(3);
+        Thread.sleep(500);
+        assertEquals(3, relay.received().size());
+    }
+
+    @Test
+    void aRelayThatThrowsDoesNotDepriveTheOtherDevices() throws Exception {
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.READ, Item.READ).everywhere().to("alice", "bob"));
+        FreeStyleProject job = j.createFreeStyleProject("job");
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        register("bob", "cd".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        // The first send fails as with a relay address that is not a URL; the second device still gets the event.
+        int[] sends = {0};
+        relay.answer(request -> {
+            if (++sends[0] == 1) {
+                throw new IllegalArgumentException("not a URL");
+            }
+            return Relay.Outcome.DELIVERED;
+        });
+        j.buildAndAssertSuccess(job);
+        List<FakeRelay.Received> received = relay.await(2);
+        assertEquals(2, received.stream().map(r -> r.request().deviceToken()).distinct().count());
+    }
+
+    @Test
+    void aSecurityRealmThatFailsForOneUserDoesNotDepriveTheOthers() throws Exception {
+        // Checking the permissions of bob fails, as with an LDAP server out of reach: alice is notified all the same.
+        j.jenkins.setAuthorizationStrategy(new AuthorizationStrategy() {
+            @Override
+            public ACL getRootACL() {
+                return ACL.lambda2((authentication, permission) -> {
+                    if ("bob".equals(authentication.getName())) {
+                        throw new IllegalStateException("LDAP down");
+                    }
+                    return true;
+                });
+            }
+
+            @Override
+            public Collection<String> getGroups() {
+                return List.of();
+            }
+        });
+        FreeStyleProject job = j.createFreeStyleProject("job");
+        register("bob", "cd".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        j.buildAndAssertSuccess(job);
+        relay.await(1);
+        Thread.sleep(500);
+        assertEquals(List.of("ab".repeat(32)), relay.received().stream().map(r -> r.request().deviceToken()).toList());
+    }
+
+    @Test
+    void aReplacedRelayIsShutDown() throws Exception {
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.READ, Item.READ).everywhere().to("alice"));
+        List<FakeRelay> relays = new ArrayList<>();
+        PushDispatcher.get().setRelayFactory(configuration -> {
+            FakeRelay created = new FakeRelay();
+            synchronized (relays) {
+                relays.add(created);
+            }
+            return created;
+        });
+        FreeStyleProject job = j.createFreeStyleProject("job");
+        register("alice", "ab".repeat(32), "[{\"events\":[\"succeeded\"]}]");
+        j.buildAndAssertSuccess(job);
+        relays.get(0).await(1);
+
+        // Another relay address: a new client, and the previous one is shut down.
+        BouteillerConfiguration.get().setRelayUrl("https://other-relay.example.com");
+        j.buildAndAssertSuccess(job);
+        Thread.sleep(500);
+        assertEquals(2, relays.size());
+        relays.get(1).await(1);
+        assertEquals(1, relays.get(0).shutdowns.get());
+        assertEquals(0, relays.get(1).shutdowns.get());
+
+        // A new factory shuts down the relay in use.
+        PushDispatcher.get().setRelayFactory(configuration -> relay);
+        assertEquals(1, relays.get(1).shutdowns.get());
     }
 
     @Test

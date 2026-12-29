@@ -1,6 +1,7 @@
 package io.jenkins.plugins.bouteiller.dependencytrack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.Launcher;
@@ -14,7 +15,9 @@ import hudson.model.Item;
 import io.jenkins.plugins.bouteiller.BouteillerConfiguration;
 import io.jenkins.plugins.bouteiller.TestSupport;
 import io.jenkins.plugins.bouteiller.util.Json;
+import java.io.File;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import jenkins.model.Jenkins;
@@ -125,6 +128,38 @@ class DependencyTrackApiTest {
 
         // Without Item/Read, the jobs do not exist for the user.
         assertTrue(jobs("bob", bobToken).isEmpty());
+    }
+
+    @Test
+    void aJobTheUserCanDiscoverButNotReadIsLeftOut() throws Exception {
+        // With Item/Discover and without Item/Read, Jenkins throws instead of answering null: one such job must not
+        // fail the whole list.
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.ADMINISTER).everywhere().to("admin")
+                .grant(Jenkins.READ).everywhere().to("alice", "bob")
+                .grant(Item.READ).everywhere().to("alice")
+                .grant(Item.DISCOVER).everywhere().to("bob"));
+        FreeStyleProject front = j.createFreeStyleProject("portal-front");
+        front.getBuildersList().add(asynchronous(UUID));
+        j.buildAndAssertSuccess(front);
+        assertTrue(jobs("bob", bobToken).isEmpty());
+        assertEquals(1, jobs("alice", aliceToken).size());
+    }
+
+    @Test
+    void anUnreadableIndexIsMovedAsideRatherThanOverwritten() throws Exception {
+        File file = new File(j.jenkins.getRootDir(), DependencyTrackIndex.class.getName() + ".xml");
+        String truncated = "<io.jenkins.plugins.bouteiller.dependencytrack.DependencyTrackIndex><jobs><entry><str";
+        Files.writeString(file.toPath(), truncated);
+        FreeStyleProject front = j.createFreeStyleProject("portal-front");
+        front.getBuildersList().add(asynchronous(UUID));
+        j.buildAndAssertSuccess(front);
+        File[] aside = j.jenkins.getRootDir().listFiles((dir, name) -> name.startsWith(file.getName() + ".unreadable-"));
+        assertNotNull(aside);
+        assertEquals(1, aside.length);
+        assertEquals(truncated, Files.readString(aside[0].toPath()));
+        assertEquals(1, jobs("alice", aliceToken).size());
+        assertTrue(Files.readString(file.toPath()).contains("portal-front"));
     }
 
     @Test

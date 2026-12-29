@@ -229,10 +229,14 @@ class PipelineTest {
 
         j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
                 .grant(Jenkins.READ).everywhere().to("bob")
-                .grant(Jenkins.READ, Item.READ).everywhere().to("alice"));
+                .grant(Jenkins.READ, Item.READ).everywhere().to("alice")
+                // Discover without Read: Jenkins throws instead of answering null, the job must still not exist.
+                .grant(Jenkins.READ, Item.DISCOVER).everywhere().to("carol"));
         String bob = TestSupport.apiToken("bob");
         String alice = TestSupport.apiToken("alice");
+        String carol = TestSupport.apiToken("carol");
         assertEquals(404, TestSupport.call(j.getURL(), "GET", "bouteiller/api/v1/job/secret/1/stages", "bob", bob, null).statusCode());
+        assertEquals(404, TestSupport.call(j.getURL(), "GET", "bouteiller/api/v1/job/secret/1/stages", "carol", carol, null).statusCode());
         assertEquals(200, TestSupport.call(j.getURL(), "GET", "bouteiller/api/v1/job/secret/1/stages", "alice", alice, null).statusCode());
     }
 }

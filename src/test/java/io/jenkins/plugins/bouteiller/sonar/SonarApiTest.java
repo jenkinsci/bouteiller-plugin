@@ -2,6 +2,7 @@ package io.jenkins.plugins.bouteiller.sonar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.Launcher;
@@ -12,7 +13,9 @@ import hudson.model.Item;
 import io.jenkins.plugins.bouteiller.BouteillerConfiguration;
 import io.jenkins.plugins.bouteiller.TestSupport;
 import io.jenkins.plugins.bouteiller.util.Json;
+import java.io.File;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import jenkins.model.Jenkins;
@@ -121,6 +124,38 @@ class SonarApiTest {
         assertEquals(1, jobs("alice", aliceToken).size());
         assertEquals(List.of(), jobs("bob", bobToken));
         get("job/engine/1/sonar", "bob", bobToken, 404);
+    }
+
+    @Test
+    void aJobTheUserCanDiscoverButNotReadIsLeftOut() throws Exception {
+        // With Item/Discover and without Item/Read, Jenkins throws instead of answering null: one such job must not
+        // fail the whole list.
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.ADMINISTER).everywhere().to("admin")
+                .grant(Jenkins.READ).everywhere().to("alice", "bob")
+                .grant(Item.READ).everywhere().to("alice")
+                .grant(Item.DISCOVER).everywhere().to("bob"));
+        FreeStyleProject engine = j.createFreeStyleProject("engine");
+        engine.getBuildersList().add(analyzing("engine", "T1"));
+        j.buildAndAssertSuccess(engine);
+        assertEquals(List.of(), jobs("bob", bobToken));
+        assertEquals(1, jobs("alice", aliceToken).size());
+    }
+
+    @Test
+    void anUnreadableIndexIsMovedAsideRatherThanOverwritten() throws Exception {
+        File file = new File(j.jenkins.getRootDir(), SonarIndex.class.getName() + ".xml");
+        String truncated = "<io.jenkins.plugins.bouteiller.sonar.SonarIndex><jobs><entry><str";
+        Files.writeString(file.toPath(), truncated);
+        FreeStyleProject engine = j.createFreeStyleProject("engine");
+        engine.getBuildersList().add(analyzing("engine", "T1"));
+        j.buildAndAssertSuccess(engine);
+        File[] aside = j.jenkins.getRootDir().listFiles((dir, name) -> name.startsWith(file.getName() + ".unreadable-"));
+        assertNotNull(aside);
+        assertEquals(1, aside.length);
+        assertEquals(truncated, Files.readString(aside[0].toPath()));
+        assertEquals(1, jobs("alice", aliceToken).size());
+        assertTrue(Files.readString(file.toPath()).contains("engine"));
     }
 
     @Test

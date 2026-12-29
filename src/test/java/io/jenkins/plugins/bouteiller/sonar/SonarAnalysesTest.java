@@ -1,6 +1,7 @@
 package io.jenkins.plugins.bouteiller.sonar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -185,6 +186,18 @@ class SonarAnalysesTest {
         j.jenkins.reload();
         assertEquals(List.of(analysis("app", "T1")),
                 analyses(j.jenkins.getItemByFullName("pipeline", WorkflowJob.class).getBuildByNumber(1)));
+    }
+
+    @Test
+    void aBuildDiscardedWhileItsLogsWereReadIsNeitherSavedNorIndexed() throws Exception {
+        // The scan runs a moment after the end of the build: a build discarder may delete the build meanwhile.
+        FreeStyleProject project = j.createFreeStyleProject("app");
+        project.getBuildersList().add(printing("[INFO] BUILD SUCCESS"));
+        FreeStyleBuild build = j.buildAndAssertSuccess(project);
+        build.delete();
+        SonarAnalysesAction.recordCompleted(build, List.of(analysis("app", "T1")));
+        assertFalse(build.getRootDir().exists(), "the directory of the deleted build was created again");
+        assertFalse(SonarIndex.get().all().containsKey("app"), "a deleted build was indexed");
     }
 
     @Test

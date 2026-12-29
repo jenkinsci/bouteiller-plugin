@@ -2,10 +2,12 @@ package io.jenkins.plugins.bouteiller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.jenkins.plugins.bouteiller.util.Json;
+import org.htmlunit.html.HtmlElement;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,16 @@ class AdministrationTest {
         assertFalse(configuration.isPushEnabled());
         configuration.setRelayUrl("  ");
         assertEquals(BouteillerConfiguration.DEFAULT_RELAY_URL, configuration.getRelayUrl());
+    }
+
+    @Test
+    void saysThatNoDeviceIsRegistered(JenkinsRule j) throws Exception {
+        HtmlPage page = j.createWebClient().goTo("manage/bouteiller-registrations/");
+        HtmlElement notice = page.querySelector(".jenkins-notice");
+        assertNotNull(notice, "the empty state is a notice of the design library");
+        assertEquals("No device is registered.", notice.asNormalizedText());
+        assertNotNull(notice.querySelector("svg"), "the symbol of the notice exists");
+        assertNull(page.querySelector(".jenkins-table"));
     }
 
     @Test

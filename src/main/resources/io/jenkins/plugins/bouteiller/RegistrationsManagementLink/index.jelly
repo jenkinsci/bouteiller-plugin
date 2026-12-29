@@ -7,7 +7,7 @@
             <j:set var="registrations" value="${it.registrations}"/>
             <j:choose>
                 <j:when test="${registrations.isEmpty()}">
-                    <p>${%No device is registered.}</p>
+                    <l:notice title="${%No device is registered.}" icon="symbol-notifications"/>
                 </j:when>
                 <j:otherwise>
                     <table class="jenkins-table sortable">

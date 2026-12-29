@@ -38,6 +38,8 @@ class RelayClientTest {
                 outcome(400, "{\"error\":\"the development environment is not accepted by this relay\"}"));
         assertEquals(Relay.Outcome.EXPIRED,
                 outcome(400, "{\"error\":\"deviceToken must be the device token in hexadecimal\"}"));
+        assertEquals(Relay.Outcome.EXPIRED,
+                outcome(400, "{\"error\":\"environment must be \\\"development\\\" or \\\"production\\\"\"}"));
         assertEquals(Relay.Outcome.DROPPED,
                 outcome(400, "{\"error\":\"payload must be the encrypted event in base64\"}"));
     }

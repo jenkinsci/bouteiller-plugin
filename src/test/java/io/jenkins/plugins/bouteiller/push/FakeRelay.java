@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /** A relay that decrypts what it receives with the test key, and answers what the test chooses. */
@@ -20,6 +21,8 @@ public final class FakeRelay implements Relay {
     private final byte[] key = PushEventTest.sequence(32);
     private final List<Received> received = new ArrayList<>();
     private volatile Function<Request, Outcome> answer = request -> Outcome.DELIVERED;
+    /** Calls of {@link #shutdown()}: a relay replaced by the dispatcher must be shut down once. */
+    public final AtomicInteger shutdowns = new AtomicInteger();
 
     public void answer(Function<Request, Outcome> answer) {
         this.answer = answer;
@@ -37,6 +40,11 @@ public final class FakeRelay implements Relay {
             throw new AssertionError("The relay received an event it cannot decrypt", e);
         }
         return new Result(answer.apply(request), "fake");
+    }
+
+    @Override
+    public void shutdown() {
+        shutdowns.incrementAndGet();
     }
 
     public synchronized List<Received> received() {

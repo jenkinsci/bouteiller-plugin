@@ -15,7 +15,7 @@ final class JsonResponses {
 
     private JsonResponses() {}
 
-    static void send(StaplerResponse2 response, int status, Object body) throws IOException {
+    static void send(StaplerResponse2 response, int status, Map<String, ?> body) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
